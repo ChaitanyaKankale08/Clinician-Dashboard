@@ -1,0 +1,814 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CycleInsight — Clinician Dashboard</title>
+<link href="https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,400;0,600;1,400&family=Plus+Jakarta+Sans:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+/* ─── DESIGN TOKENS ─── */
+:root {
+  --primary:    #2563EB;
+  --primary-lt: #EFF4FF;
+  --primary-md: #BFDBFE;
+  --primary-dk: #1D4ED8;
+  --bg:         #F5F7FB;
+  --surface:    #FFFFFF;
+  --text:       #1E293B;
+  --text2:      #64748B;
+  --border:     #E2E8F0;
+  --border2:    #CBD5E1;
+
+  /* Phase accent colours — warm & distinct on white */
+  --ph1:   #E11D48;   /* Menstrual  — Rose */
+  --ph1-lt:#FFF1F2;
+  --ph1-md:#FECDD3;
+  --ph2:   #D97706;   /* Follicular — Amber */
+  --ph2-lt:#FFFBEB;
+  --ph2-md:#FDE68A;
+  --ph3:   #2563EB;   /* Ovulatory  — Blue (primary) */
+  --ph3-lt:#EFF4FF;
+  --ph3-md:#BFDBFE;
+  --ph4:   #7C3AED;   /* Luteal     — Violet */
+  --ph4-lt:#F5F3FF;
+  --ph4-md:#DDD6FE;
+  --teal:  #059669;   /* Energy     — Emerald */
+  --teal-lt:#ECFDF5;
+
+  --shadow-sm: 0 1px 3px rgba(0,0,0,.06), 0 1px 2px rgba(0,0,0,.04);
+  --shadow-md: 0 4px 16px rgba(0,0,0,.08), 0 2px 6px rgba(0,0,0,.05);
+  --shadow-lg: 0 10px 40px rgba(0,0,0,.10), 0 4px 12px rgba(0,0,0,.06);
+  --radius:    12px;
+  --radius-lg: 18px;
+}
+
+/* ─── RESET ─── */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html { scroll-behavior: smooth; }
+body {
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+/* ─── SCROLLBAR ─── */
+::-webkit-scrollbar { width: 5px; height: 5px; }
+::-webkit-scrollbar-track { background: var(--bg); }
+::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 3px; }
+
+/* ─── LAYOUT ─── */
+.shell { max-width: 1440px; margin: 0 auto; padding: 0 32px 64px; }
+
+/* ─── TOP HEADER ─── */
+.topbar {
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  position: sticky; top: 0; z-index: 100;
+  box-shadow: var(--shadow-sm);
+}
+.topbar-inner {
+  max-width: 1440px; margin: 0 auto;
+  padding: 0 32px;
+  display: flex; align-items: center; justify-content: space-between;
+  height: 60px;
+}
+.logo { display: flex; align-items: center; gap: 10px; }
+.logo-mark {
+  width: 34px; height: 34px; border-radius: 9px;
+  background: var(--primary);
+  display: grid; place-items: center;
+  font-size: 16px;
+  box-shadow: 0 2px 8px rgba(37,99,235,.35);
+}
+.logo-text { font-family: 'Lora', serif; font-size: 18px; color: var(--text); }
+.logo-text span { color: var(--primary); }
+.logo-sub { font-size: 10px; font-family: 'JetBrains Mono', monospace; color: var(--text2); letter-spacing: .08em; }
+
+.topbar-right { display: flex; align-items: center; gap: 14px; }
+.patient-chip {
+  display: flex; align-items: center; gap: 10px;
+  border: 1px solid var(--border); border-radius: 100px;
+  padding: 6px 14px 6px 6px;
+  background: var(--bg);
+  transition: border-color .2s;
+}
+.patient-chip:hover { border-color: var(--border2); }
+.pav {
+  width: 28px; height: 28px; border-radius: 50%;
+  background: var(--primary-lt);
+  border: 1px solid var(--primary-md);
+  display: grid; place-items: center;
+  font-size: 13px;
+}
+.pname { font-size: 12px; font-weight: 600; color: var(--text); }
+.pmeta { font-size: 10px; font-family: 'JetBrains Mono', monospace; color: var(--text2); }
+.phase-badge {
+  display: flex; align-items: center; gap: 6px;
+  font-size: 11px; font-weight: 600;
+  font-family: 'JetBrains Mono', monospace;
+  letter-spacing: .04em;
+  background: var(--ph4-lt);
+  color: var(--ph4);
+  border: 1px solid var(--ph4-md);
+  border-radius: 100px; padding: 5px 14px;
+}
+.phase-dot {
+  width: 6px; height: 6px; border-radius: 50%;
+  background: var(--ph4);
+  animation: pulseDot 2s ease-in-out infinite;
+}
+@keyframes pulseDot {
+  0%,100% { box-shadow: 0 0 0 0 rgba(124,58,237,.4); }
+  50% { box-shadow: 0 0 0 5px rgba(124,58,237,0); }
+}
+
+/* ─── PAGE HEADER ─── */
+.page-header {
+  padding: 28px 0 24px;
+  display: flex; align-items: flex-end; justify-content: space-between;
+  animation: fadeDown .5s ease both;
+}
+.ph-title { font-family: 'Lora', serif; font-size: 26px; color: var(--text); margin-bottom: 4px; }
+.ph-sub { font-size: 13px; color: var(--text2); }
+.cycle-progress {
+  display: flex; align-items: center; gap: 12px;
+  font-size: 12px; font-family: 'JetBrains Mono', monospace; color: var(--text2);
+}
+.cp-track {
+  width: 200px; height: 6px;
+  background: var(--border); border-radius: 10px; overflow: hidden;
+}
+.cp-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--ph1), var(--ph2), var(--ph3), var(--ph4));
+  border-radius: 10px;
+  animation: fillAnim .9s .3s cubic-bezier(.4,0,.2,1) both;
+}
+@keyframes fillAnim { from{width:0} to{width:100%} }
+
+/* ─── PHASE BANNER ─── */
+.phase-banner {
+  display: grid; grid-template-columns: repeat(4,1fr);
+  gap: 12px; margin-bottom: 24px;
+  animation: fadeUp .5s .1s ease both;
+}
+.ph-seg {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 16px 18px;
+  position: relative; overflow: hidden;
+  cursor: pointer;
+  transition: transform .2s, box-shadow .2s, border-color .2s;
+  box-shadow: var(--shadow-sm);
+}
+.ph-seg:hover { transform: translateY(-2px); box-shadow: var(--shadow-md); border-color: var(--border2); }
+.ph-seg::before {
+  content: ''; position: absolute;
+  top: 0; left: 0; right: 0; height: 3px;
+  border-radius: var(--radius) var(--radius) 0 0;
+}
+.ph-seg:nth-child(1)::before { background: var(--ph1); }
+.ph-seg:nth-child(2)::before { background: var(--ph2); }
+.ph-seg:nth-child(3)::before { background: var(--ph3); }
+.ph-seg:nth-child(4)::before { background: var(--ph4); }
+.ph-seg-bg {
+  position: absolute; bottom: -20px; right: -20px;
+  width: 80px; height: 80px; border-radius: 50%;
+  filter: blur(30px); opacity: .12; pointer-events: none;
+}
+.ps-num { font-size: 9px; font-family: 'JetBrains Mono', monospace; letter-spacing: .14em; text-transform: uppercase; color: var(--text2); margin-bottom: 5px; }
+.ps-name { font-family: 'Lora', serif; font-size: 17px; margin-bottom: 3px; }
+.ps-days { font-size: 11px; font-family: 'JetBrains Mono', monospace; color: var(--text2); }
+.ps-pill {
+  position: absolute; top: 16px; right: 14px;
+  font-size: 10px; font-family: 'JetBrains Mono', monospace;
+  padding: 2px 9px; border-radius: 100px; letter-spacing: .04em;
+}
+.ps-desc { font-size: 11px; color: var(--text2); margin-top: 6px; line-height: 1.5; }
+
+/* ─── STATS ROW ─── */
+.stats-row {
+  display: grid; grid-template-columns: repeat(5,1fr);
+  gap: 12px; margin-bottom: 24px;
+  animation: fadeUp .5s .2s ease both;
+}
+.stat {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 20px 18px;
+  position: relative; overflow: hidden;
+  box-shadow: var(--shadow-sm);
+  cursor: pointer;
+  transition: transform .2s, box-shadow .2s;
+}
+.stat:hover { transform: translateY(-3px); box-shadow: var(--shadow-md); }
+.stat-accent-bar {
+  position: absolute; top: 0; left: 0; bottom: 0; width: 3px;
+  border-radius: var(--radius) 0 0 var(--radius);
+}
+.stat-icon { font-size: 20px; margin-bottom: 12px; display: block; }
+.stat-val {
+  font-family: 'Lora', serif; font-size: 28px;
+  line-height: 1; margin-bottom: 4px; font-weight: 600;
+}
+.stat-lbl { font-size: 11px; color: var(--text2); margin-bottom: 8px; font-family: 'JetBrains Mono', monospace; }
+.stat-chip {
+  font-size: 10px; font-family: 'JetBrains Mono', monospace;
+  padding: 3px 8px; border-radius: 6px;
+  display: inline-block; font-weight: 500;
+}
+
+/* ─── CARDS ─── */
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+  transition: box-shadow .2s;
+}
+.card:hover { box-shadow: var(--shadow-md); }
+.card-header {
+  padding: 18px 22px 0;
+  display: flex; align-items: flex-start; justify-content: space-between;
+  margin-bottom: 16px;
+}
+.card-title { font-family: 'Lora', serif; font-size: 16px; margin-bottom: 3px; color: var(--text); }
+.card-sub { font-size: 11px; font-family: 'JetBrains Mono', monospace; color: var(--text2); }
+.card-body { padding: 0 22px 22px; }
+
+/* ─── LEGEND ─── */
+.legend { display: flex; gap: 14px; flex-wrap: wrap; }
+.li { display: flex; align-items: center; gap: 6px; font-size: 10px; font-family: 'JetBrains Mono', monospace; color: var(--text2); }
+.ld { width: 18px; height: 3px; border-radius: 2px; }
+.ldd { width: 8px; height: 8px; border-radius: 50%; }
+
+/* ─── MAIN GRID ─── */
+.main-grid {
+  display: grid; grid-template-columns: 1fr 340px;
+  gap: 16px; margin-bottom: 16px;
+  animation: fadeUp .5s .3s ease both;
+}
+.sidebar { display: flex; flex-direction: column; gap: 16px; }
+
+/* ─── OV CARD ─── */
+.ov-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 22px;
+  box-shadow: var(--shadow-sm);
+  position: relative; overflow: hidden;
+}
+.ov-card::before {
+  content: ''; position: absolute;
+  top: 0; left: 0; right: 0; height: 3px;
+  background: linear-gradient(90deg, var(--ph3), var(--ph4));
+}
+.ov-card-accent {
+  position: absolute; top: -30px; right: -30px;
+  width: 120px; height: 120px; border-radius: 50%;
+  background: radial-gradient(circle, rgba(37,99,235,.07), transparent 70%);
+  pointer-events: none;
+}
+.ov-tag { font-size: 9px; font-family: 'JetBrains Mono', monospace; letter-spacing: .14em; text-transform: uppercase; color: var(--primary); margin-bottom: 10px; }
+.ov-num {
+  font-family: 'Lora', serif; font-size: 56px; font-style: italic;
+  line-height: 1; color: var(--primary); margin-bottom: 2px;
+}
+.ov-sub { font-size: 12px; color: var(--text2); margin-bottom: 18px; }
+.ov-rows { display: flex; flex-direction: column; gap: 8px; }
+.ov-row {
+  display: flex; align-items: center; gap: 10px;
+  padding: 9px 12px;
+  background: var(--bg);
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  font-size: 12px;
+  transition: background .15s;
+}
+.ov-row:hover { background: var(--primary-lt); border-color: var(--primary-md); }
+.ov-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+.ov-txt { color: var(--text2); flex: 1; }
+.ov-val { font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 500; }
+.biphasic {
+  margin-top: 14px;
+  display: flex; align-items: center; gap: 8px;
+  font-size: 11px; font-family: 'JetBrains Mono', monospace;
+  color: var(--teal);
+  background: var(--teal-lt);
+  border: 1px solid #A7F3D0;
+  border-radius: 9px; padding: 9px 12px;
+}
+
+/* ─── RING CARD ─── */
+.ring-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 18px 18px 12px;
+  box-shadow: var(--shadow-sm);
+}
+.ring-wrap { display: flex; justify-content: center; padding: 8px 0 4px; }
+
+/* ─── BOTTOM GRID ─── */
+.bot-grid {
+  display: grid; grid-template-columns: 1fr 1fr 340px;
+  gap: 16px; margin-bottom: 16px;
+  animation: fadeUp .5s .4s ease both;
+}
+
+/* ─── PHASE AVG ─── */
+.avg-body { padding: 4px 22px 22px; display: flex; flex-direction: column; gap: 9px; }
+.avg-section-lbl {
+  font-size: 9px; font-family: 'JetBrains Mono', monospace;
+  letter-spacing: .14em; text-transform: uppercase; color: var(--text2);
+  display: flex; align-items: center; gap: 10px; margin: 4px 0 2px;
+}
+.avg-section-lbl::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+.avg-row { display: flex; align-items: center; gap: 10px; }
+.avg-lbl { font-size: 10px; font-family: 'JetBrains Mono', monospace; color: var(--text2); width: 64px; flex-shrink: 0; }
+.avg-track { flex: 1; height: 7px; background: var(--border); border-radius: 4px; overflow: hidden; }
+.avg-fill { height: 100%; border-radius: 4px; width: 0; transition: width 1.2s cubic-bezier(.4,0,.2,1); }
+.avg-val { font-family: 'JetBrains Mono', monospace; font-size: 10px; font-weight: 500; width: 28px; text-align: right; flex-shrink: 0; }
+
+/* ─── FLAGS ─── */
+.flags-body { padding: 4px 22px 22px; display: flex; flex-direction: column; gap: 9px; }
+.flag {
+  display: flex; align-items: flex-start; gap: 11px;
+  padding: 11px 13px;
+  border-radius: 10px;
+  border-left: 3px solid;
+  font-size: 12px; line-height: 1.5;
+  transition: transform .18s;
+  cursor: default;
+}
+.flag:hover { transform: translateX(3px); }
+.f-r { background: #FFF1F2; border-color: var(--ph1); color: #9F1239; }
+.f-y { background: #FFFBEB; border-color: var(--ph2); color: #92400E; }
+.f-g { background: var(--teal-lt); border-color: var(--teal); color: #065F46; }
+.f-b { background: var(--primary-lt); border-color: var(--primary); color: #1E40AF; }
+.flag-ico { font-size: 13px; flex-shrink: 0; margin-top: 1px; }
+.flag-title { font-weight: 600; font-size: 11px; margin-bottom: 1px; }
+.flag-desc { font-size: 11px; opacity: .85; }
+
+/* ─── TWO-WIDE GRID ─── */
+.two-grid {
+  display: grid; grid-template-columns: 1fr 1fr;
+  gap: 16px; margin-bottom: 16px;
+  animation: fadeUp .5s .45s ease both;
+}
+
+/* ─── TABLE ─── */
+.tbl-section { animation: fadeUp .5s .5s ease both; }
+.sec-title {
+  font-size: 9px; font-family: 'JetBrains Mono', monospace;
+  letter-spacing: .16em; text-transform: uppercase; color: var(--text2);
+  display: flex; align-items: center; gap: 10px; margin-bottom: 14px;
+}
+.sec-title::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+.tbl-scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 12px; }
+thead th {
+  padding: 11px 16px; text-align: left;
+  font-size: 9px; letter-spacing: .1em; text-transform: uppercase;
+  color: var(--text2); font-family: 'JetBrains Mono', monospace;
+  border-bottom: 2px solid var(--border);
+  background: var(--bg);
+  position: sticky; top: 0; white-space: nowrap;
+}
+tbody tr {
+  border-bottom: 1px solid var(--border);
+  transition: background .12s; cursor: default;
+}
+tbody tr:hover { background: var(--bg); }
+tbody tr.sel { background: var(--primary-lt) !important; }
+tbody td { padding: 9px 16px; white-space: nowrap; }
+.td-day { font-family: 'JetBrains Mono', monospace; color: var(--text2); font-size: 11px; }
+.pph { display: inline-flex; align-items: center; gap: 5px; font-size: 10px; font-family: 'JetBrains Mono', monospace; padding: 3px 9px; border-radius: 6px; font-weight: 500; }
+.bch { display: inline-block; font-size: 10px; font-family: 'JetBrains Mono', monospace; padding: 2px 8px; border-radius: 5px; }
+.b-hv { background: #FFF1F2; color: var(--ph1); }
+.b-me { background: #FFF7ED; color: #C2410C; }
+.b-li { background: #FFFBEB; color: var(--ph2); }
+.b-no { color: var(--border2); }
+.lh-pk { background: #FFFBEB; color: var(--ph2); font-weight: 600; }
+.lh-hi { background: var(--primary-lt); color: var(--primary); }
+.lh-lo { background: var(--bg); color: var(--text2); }
+.lh-na { color: var(--border2); }
+.bar-mini { display: flex; align-items: center; gap: 6px; font-family: 'JetBrains Mono', monospace; font-size: 11px; }
+.bmt { width: 38px; height: 4px; background: var(--border); border-radius: 2px; overflow: hidden; }
+.bmf { height: 100%; border-radius: 2px; }
+.td-note { font-size: 10px; color: var(--text2); font-family: 'JetBrains Mono', monospace; }
+
+/* ─── ANIMATIONS ─── */
+@keyframes fadeDown { from{opacity:0;transform:translateY(-16px);}to{opacity:1;transform:translateY(0);} }
+@keyframes fadeUp   { from{opacity:0;transform:translateY(20px);}  to{opacity:1;transform:translateY(0);} }
+</style>
+</head>
+<body>
+
+<!-- ─── TOPBAR ─── -->
+<div class="topbar">
+  <div class="topbar-inner">
+    <div class="logo">
+      <div class="logo-mark">🩺</div>
+      <div>
+        <div class="logo-text">Cycle<span>Insight</span></div>
+        <div class="logo-sub">Clinician Dashboard · v2.4</div>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <div class="patient-chip">
+        <div class="pav">👤</div>
+        <div>
+          <div class="pname">Patient #0047</div>
+          <div class="pmeta">29 yrs · BMI 22.4 · Cycle: 28d</div>
+        </div>
+      </div>
+      <div class="phase-badge"><div class="phase-dot"></div>Luteal Phase</div>
+    </div>
+  </div>
+</div>
+
+<div class="shell">
+
+  <!-- PAGE HEADER -->
+  <div class="page-header">
+    <div>
+      <div class="ph-title">Menstrual Cycle Analysis</div>
+      <div class="ph-sub">Complete 28-day longitudinal data · All phases documented</div>
+    </div>
+    <div class="cycle-progress">
+      <span>Day 1</span>
+      <div class="cp-track"><div class="cp-fill"></div></div>
+      <span>Day 28</span>
+    </div>
+  </div>
+
+  <!-- PHASE BANNER -->
+  <div class="phase-banner">
+    <div class="ph-seg">
+      <div class="ph-seg-bg" style="background:var(--ph1);"></div>
+      <div class="ps-num">Phase 01</div>
+      <div class="ps-name" style="color:var(--ph1);">Menstrual</div>
+      <div class="ps-days">Days 1 – 5</div>
+      <div class="ps-desc">Uterine lining shed. High pain, heavy bleeding, low energy.</div>
+      <div class="ps-pill" style="background:var(--ph1-lt);color:var(--ph1);">Completed</div>
+    </div>
+    <div class="ph-seg">
+      <div class="ph-seg-bg" style="background:var(--ph2);"></div>
+      <div class="ps-num">Phase 02</div>
+      <div class="ps-name" style="color:var(--ph2);">Follicular</div>
+      <div class="ps-days">Days 6 – 13</div>
+      <div class="ps-desc">Estrogen rises. Follicle growth. Pain decreases, energy climbs.</div>
+      <div class="ps-pill" style="background:var(--ph2-lt);color:var(--ph2);">Completed</div>
+    </div>
+    <div class="ph-seg">
+      <div class="ph-seg-bg" style="background:var(--ph3);"></div>
+      <div class="ps-num">Phase 03</div>
+      <div class="ps-name" style="color:var(--ph3);">Ovulatory</div>
+      <div class="ps-days">Days 13 – 15</div>
+      <div class="ps-desc">LH surge triggers egg release. BBT rises post-ovulation.</div>
+      <div class="ps-pill" style="background:var(--ph3-lt);color:var(--ph3);">LH Peak D13</div>
+    </div>
+    <div class="ph-seg">
+      <div class="ph-seg-bg" style="background:var(--ph4);"></div>
+      <div class="ps-num">Phase 04</div>
+      <div class="ps-name" style="color:var(--ph4);">Luteal</div>
+      <div class="ps-days">Days 15 – 28</div>
+      <div class="ps-desc">Progesterone dominant. BBT elevated. Energy declines. PMS.</div>
+      <div class="ps-pill" style="background:var(--ph4-lt);color:var(--ph4);">● Active Now</div>
+    </div>
+  </div>
+
+  <!-- STATS ROW -->
+  <div class="stats-row">
+    <div class="stat">
+      <div class="stat-accent-bar" style="background:var(--ph4);"></div>
+      <span class="stat-icon">🌡️</span>
+      <div class="stat-val" style="color:var(--ph4);" data-count="37.0" data-dec="1">—</div>
+      <div class="stat-lbl">BBT Peak · Day 21</div>
+      <div class="stat-chip" style="background:var(--ph4-lt);color:var(--ph4);">↑ 0.8°C shift</div>
+    </div>
+    <div class="stat">
+      <div class="stat-accent-bar" style="background:var(--ph1);"></div>
+      <span class="stat-icon">⚡</span>
+      <div class="stat-val" style="color:var(--ph1);" data-count="9" data-suffix="/10">—</div>
+      <div class="stat-lbl">Peak Pain · Days 1–2</div>
+      <div class="stat-chip" style="background:var(--ph1-lt);color:var(--ph1);">Dysmenorrhea</div>
+    </div>
+    <div class="stat">
+      <div class="stat-accent-bar" style="background:var(--ph2);"></div>
+      <span class="stat-icon">🔬</span>
+      <div class="stat-val" style="color:var(--ph2);font-size:22px;padding-top:4px;" data-text="Day 13">—</div>
+      <div class="stat-lbl">LH Peak · Ovulation</div>
+      <div class="stat-chip" style="background:var(--ph2-lt);color:var(--ph2);">✓ Confirmed</div>
+    </div>
+    <div class="stat">
+      <div class="stat-accent-bar" style="background:var(--teal);"></div>
+      <span class="stat-icon">💚</span>
+      <div class="stat-val" style="color:var(--teal);" data-count="8" data-suffix="/10">—</div>
+      <div class="stat-lbl">Peak Energy · Day 11</div>
+      <div class="stat-chip" style="background:var(--teal-lt);color:var(--teal);">Follicular high</div>
+    </div>
+    <div class="stat">
+      <div class="stat-accent-bar" style="background:var(--primary);"></div>
+      <span class="stat-icon">📅</span>
+      <div class="stat-val" style="color:var(--primary);" data-count="28" data-suffix="d">—</div>
+      <div class="stat-lbl">Cycle Length</div>
+      <div class="stat-chip" style="background:var(--primary-lt);color:var(--primary);">Normal range</div>
+    </div>
+  </div>
+
+  <!-- MAIN CHART + SIDEBAR -->
+  <div class="main-grid">
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <div class="card-title">Longitudinal Cycle Overview</div>
+          <div class="card-sub">BBT · Pain · Energy · LH across 28-day cycle</div>
+        </div>
+        <div class="legend">
+          <div class="li"><div class="ld" style="background:var(--ph4);"></div>BBT °C</div>
+          <div class="li"><div class="ld" style="background:var(--ph1);"></div>Pain</div>
+          <div class="li"><div class="ld" style="background:var(--teal);"></div>Energy</div>
+          <div class="li"><div class="ldd" style="background:var(--ph2);"></div>LH Peak</div>
+        </div>
+      </div>
+      <div class="card-body"><canvas id="mainChart" height="255"></canvas></div>
+    </div>
+
+    <div class="sidebar">
+      <!-- Cycle Ring -->
+      <div class="ring-card">
+        <div class="card-title" style="font-size:14px;margin-bottom:2px;">Cycle Ring</div>
+        <div class="card-sub">28-day radial overview</div>
+        <div class="ring-wrap"><canvas id="ringCv" width="240" height="240"></canvas></div>
+      </div>
+      <!-- Ov Card -->
+      <div class="ov-card">
+        <div class="ov-card-accent"></div>
+        <div class="ov-tag">🎯 Ovulation Event</div>
+        <div class="ov-num">13</div>
+        <div class="ov-sub">Estimated ovulation · Day 13</div>
+        <div class="ov-rows">
+          <div class="ov-row"><div class="ov-dot" style="background:var(--ph2);"></div><div class="ov-txt">LH Surge Peak</div><div class="ov-val" style="color:var(--ph2);">Day 13–14</div></div>
+          <div class="ov-row"><div class="ov-dot" style="background:var(--ph4);"></div><div class="ov-txt">BBT Thermal Rise</div><div class="ov-val" style="color:var(--ph4);">Day 15–16</div></div>
+          <div class="ov-row"><div class="ov-dot" style="background:var(--primary);"></div><div class="ov-txt">Fertile Window</div><div class="ov-val" style="color:var(--primary);">Day 11–15</div></div>
+          <div class="ov-row"><div class="ov-dot" style="background:var(--teal);"></div><div class="ov-txt">Energy Peak</div><div class="ov-val" style="color:var(--teal);">Day 11–12</div></div>
+        </div>
+        <div class="biphasic">✓ Classic biphasic BBT pattern confirmed</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- BOTTOM GRID -->
+  <div class="bot-grid">
+    <div class="card">
+      <div class="card-header"><div><div class="card-title">BBT Thermal Shift</div><div class="card-sub">Biphasic curve · °C</div></div></div>
+      <div class="card-body"><canvas id="bbtChart" height="190"></canvas></div>
+    </div>
+    <div class="card">
+      <div class="card-header"><div><div class="card-title">Pain · Energy Correlation</div><div class="card-sub">Inverse relationship by phase</div></div></div>
+      <div class="card-body"><canvas id="symChart" height="190"></canvas></div>
+    </div>
+    <div class="card" style="overflow-y:auto;max-height:480px;">
+      <div class="card-header" style="position:sticky;top:0;background:var(--surface);z-index:2;padding-bottom:14px;border-bottom:1px solid var(--border);margin-bottom:0;">
+        <div><div class="card-title">Clinical Flags</div><div class="card-sub">Patterns requiring attention</div></div>
+      </div>
+      <div class="flags-body">
+        <div class="flag f-r"><div class="flag-ico">⚠️</div><div><div class="flag-title">Severe Dysmenorrhea</div><div class="flag-desc">Pain 9/10 Days 1–2. Evaluate for endometriosis or uterine fibroids. Consider NSAIDs.</div></div></div>
+        <div class="flag f-r"><div class="flag-ico">🩸</div><div><div class="flag-title">Heavy Menstrual Flow</div><div class="flag-desc">Heavy bleeding Days 1–2. Monitor hemoglobin. Rapid taper by Day 5 is favorable.</div></div></div>
+        <div class="flag f-y"><div class="flag-ico">🔬</div><div><div class="flag-title">LH Peak Confirmed</div><div class="flag-desc">LH surge Days 13–14 + BBT rise Day 15. Classic ovulation. Fertile window Day 11–15.</div></div></div>
+        <div class="flag f-y"><div class="flag-ico">📉</div><div><div class="flag-title">Post-Ovulation Energy Drop</div><div class="flag-desc">Energy 8→2 over luteal phase. Possible progesterone sensitivity or luteal defect.</div></div></div>
+        <div class="flag f-b"><div class="flag-ico">🌡️</div><div><div class="flag-title">Biphasic BBT Pattern</div><div class="flag-desc">+0.4–0.7°C shift post-ovulation. Confirms adequate progesterone secretion.</div></div></div>
+        <div class="flag f-g"><div class="flag-ico">✓</div><div><div class="flag-title">Normal Cycle Length</div><div class="flag-desc">28-day cycle within eumenorrheic range (21–35 days). Consistent ovulatory pattern.</div></div></div>
+        <div class="flag f-y"><div class="flag-ico">📈</div><div><div class="flag-title">Pre-Menstrual Spike</div><div class="flag-desc">Pain rises to 9/10 on Day 28, energy 2/10. Consistent with PMS/PMDD presentation.</div></div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PHASE AVERAGES -->
+  <div class="two-grid">
+    <div class="card">
+      <div class="card-header"><div><div class="card-title">Phase Averages · Pain</div><div class="card-sub">Mean pain score by cycle phase</div></div></div>
+      <div class="avg-body" id="painAvg"></div>
+    </div>
+    <div class="card">
+      <div class="card-header"><div><div class="card-title">Phase Averages · Energy</div><div class="card-sub">Mean energy score by cycle phase</div></div></div>
+      <div class="avg-body" id="engAvg"></div>
+    </div>
+  </div>
+
+  <!-- DATA TABLE -->
+  <div class="tbl-section">
+    <div class="sec-title">Raw Data Log · All 28 Days</div>
+    <div class="card">
+      <div class="tbl-scroll">
+        <table>
+          <thead>
+            <tr><th>Day</th><th>Phase</th><th>BBT °C</th><th>Pain</th><th>Bleeding</th><th>LH Test</th><th>Energy</th><th>Note</th></tr>
+          </thead>
+          <tbody id="tbl"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+</div><!-- /shell -->
+
+<script>
+/* ─── DATA ─── */
+const D=[
+  {d:1,b:36.4,p:9,bl:'Heavy',lh:'—',e:2},{d:2,b:36.4,p:9,bl:'Heavy',lh:'—',e:2},
+  {d:3,b:36.3,p:8,bl:'Medium',lh:'—',e:3},{d:4,b:36.3,p:7,bl:'Medium',lh:'—',e:3},
+  {d:5,b:36.4,p:7,bl:'Light',lh:'—',e:4},{d:6,b:36.3,p:6,bl:'None',lh:'—',e:5},
+  {d:7,b:36.3,p:6,bl:'None',lh:'—',e:6},{d:8,b:36.2,p:5,bl:'None',lh:'—',e:6},
+  {d:9,b:36.3,p:5,bl:'None',lh:'Low',e:7},{d:10,b:36.3,p:5,bl:'None',lh:'Low',e:7},
+  {d:11,b:36.4,p:6,bl:'None',lh:'High',e:8},{d:12,b:36.4,p:6,bl:'None',lh:'High',e:8},
+  {d:13,b:36.2,p:7,bl:'None',lh:'Peak',e:7},{d:14,b:36.3,p:7,bl:'None',lh:'Peak',e:7},
+  {d:15,b:36.5,p:6,bl:'None',lh:'High',e:7},{d:16,b:36.7,p:5,bl:'None',lh:'Low',e:6},
+  {d:17,b:36.8,p:5,bl:'None',lh:'—',e:6},{d:18,b:36.8,p:5,bl:'None',lh:'—',e:6},
+  {d:19,b:36.9,p:6,bl:'None',lh:'—',e:5},{d:20,b:36.9,p:6,bl:'None',lh:'—',e:5},
+  {d:21,b:37.0,p:6,bl:'None',lh:'—',e:5},{d:22,b:36.9,p:7,bl:'None',lh:'—',e:4},
+  {d:23,b:36.9,p:7,bl:'None',lh:'—',e:4},{d:24,b:36.8,p:7,bl:'None',lh:'—',e:3},
+  {d:25,b:36.8,p:8,bl:'None',lh:'—',e:3},{d:26,b:36.7,p:8,bl:'None',lh:'—',e:3},
+  {d:27,b:36.6,p:8,bl:'None',lh:'—',e:2},{d:28,b:36.5,p:9,bl:'None',lh:'—',e:2}
+];
+
+const phOf=d=>{
+  if(d<=5)  return{n:'Menstrual', c:'#E11D48',bg:'#FFF1F2'};
+  if(d<=13) return{n:'Follicular',c:'#D97706',bg:'#FFFBEB'};
+  if(d<=15) return{n:'Ovulatory', c:'#2563EB',bg:'#EFF4FF'};
+  return        {n:'Luteal',    c:'#7C3AED',bg:'#F5F3FF'};
+};
+
+const noteOf=r=>{
+  if(r.d===1||r.d===2) return '⚠ Severe pain';
+  if(r.d===13||r.d===14) return '🔬 LH Peak';
+  if(r.d===15) return '↑ BBT rise';
+  if(r.d===21) return '🌡 BBT max';
+  if(r.d===11||r.d===12) return '💚 Energy peak';
+  if(r.d===28) return '⚠ Pre-menstrual';
+  return '·';
+};
+
+/* ─── COUNTERS ─── */
+document.querySelectorAll('[data-count]').forEach(el=>{
+  const target=parseFloat(el.dataset.count),dec=parseInt(el.dataset.dec)||0,suffix=el.dataset.suffix||'';
+  let start=null;const dur=1200;
+  function step(ts){if(!start)start=ts;const p=Math.min((ts-start)/dur,1);const e=1-Math.pow(1-p,3);el.textContent=(target*e).toFixed(dec)+(dec===1?'°C':suffix);if(p<1)requestAnimationFrame(step);}
+  setTimeout(()=>requestAnimationFrame(step),300);
+});
+document.querySelectorAll('[data-text]').forEach(el=>setTimeout(()=>{el.textContent=el.dataset.text;},500));
+
+/* ─── CHART DEFAULTS ─── */
+Chart.defaults.color='#64748B';
+Chart.defaults.borderColor='#E2E8F0';
+Chart.defaults.font.family="'JetBrains Mono','Plus Jakarta Sans',sans-serif";
+Chart.defaults.font.size=10;
+
+const ttp={
+  backgroundColor:'#1E293B',borderColor:'rgba(0,0,0,.1)',borderWidth:1,
+  padding:12,cornerRadius:8,
+  titleColor:'#F5F7FB',bodyColor:'#94A3B8',
+  titleFont:{family:"'JetBrains Mono',monospace",size:11},
+  bodyFont:{family:"'JetBrains Mono',monospace",size:11},
+  callbacks:{title:i=>`Day ${i[0].label.replace('D','')}`}
+};
+
+/* Phase bands plugin */
+const phaseBands={
+  id:'pb',
+  beforeDraw(chart){
+    const{ctx,chartArea:{top,bottom},scales:{x}}=chart;
+    if(!x)return;
+    [[0,4,'rgba(225,29,72,.05)'],[5,12,'rgba(217,119,6,.04)'],[12,14,'rgba(37,99,235,.06)'],[14,27,'rgba(124,58,237,.04)']].forEach(([s,e,c])=>{
+      ctx.fillStyle=c;
+      ctx.fillRect(x.getPixelForValue(s),top,x.getPixelForValue(e)-x.getPixelForValue(s),bottom-top);
+    });
+    const ox=x.getPixelForValue(12);
+    ctx.save();ctx.setLineDash([3,4]);ctx.strokeStyle='rgba(217,119,6,.5)';ctx.lineWidth=1.5;
+    ctx.beginPath();ctx.moveTo(ox,top);ctx.lineTo(ox,bottom);ctx.stroke();ctx.restore();
+    ctx.fillStyle='rgba(217,119,6,.6)';ctx.font="9px 'JetBrains Mono',monospace";ctx.fillText('OV',ox+4,top+12);
+  }
+};
+
+const labels=D.map(r=>`D${r.d}`);
+
+/* ─── MAIN CHART ─── */
+const mc=document.getElementById('mainChart').getContext('2d');
+const bbtG=mc.createLinearGradient(0,0,0,255);bbtG.addColorStop(0,'rgba(124,58,237,.18)');bbtG.addColorStop(1,'rgba(124,58,237,.01)');
+const painG=mc.createLinearGradient(0,0,0,255);painG.addColorStop(0,'rgba(225,29,72,.14)');painG.addColorStop(1,'rgba(225,29,72,.01)');
+const enG=mc.createLinearGradient(0,0,0,255);enG.addColorStop(0,'rgba(5,150,105,.12)');enG.addColorStop(1,'rgba(5,150,105,.01)');
+
+new Chart(mc,{type:'line',plugins:[phaseBands],data:{labels,datasets:[
+  {label:'BBT',data:D.map(r=>r.b),borderColor:'#7C3AED',backgroundColor:bbtG,borderWidth:2.5,pointRadius:3,pointBackgroundColor:'#7C3AED',pointHoverRadius:6,pointHoverBackgroundColor:'#fff',pointHoverBorderColor:'#7C3AED',pointHoverBorderWidth:2,tension:.45,fill:true,yAxisID:'y'},
+  {label:'Pain',data:D.map(r=>r.p),borderColor:'#E11D48',backgroundColor:painG,borderWidth:2,pointRadius:2,tension:.4,fill:true,yAxisID:'y1'},
+  {label:'Energy',data:D.map(r=>r.e),borderColor:'#059669',backgroundColor:enG,borderWidth:2,pointRadius:2,tension:.4,fill:true,yAxisID:'y1'},
+  {label:'LH Peak',data:D.map(r=>r.lh==='Peak'?10.6:null),borderColor:'transparent',backgroundColor:'rgba(217,119,6,.9)',pointRadius:8,pointStyle:'star',showLine:false,yAxisID:'y1',pointHoverRadius:11}
+]},options:{responsive:true,animation:{duration:1100,easing:'easeInOutQuart'},interaction:{mode:'index',intersect:false},plugins:{legend:{display:false},tooltip:ttp},
+scales:{
+  x:{grid:{color:'rgba(226,232,240,.7)'},ticks:{maxTicksLimit:14,color:'#94A3B8'}},
+  y:{position:'left',min:36.0,max:37.3,grid:{color:'rgba(226,232,240,.7)'},ticks:{callback:v=>v.toFixed(1)+'°',color:'#7C3AED'},title:{display:true,text:'BBT °C',color:'#7C3AED',font:{size:10}}},
+  y1:{position:'right',min:0,max:12,grid:{drawOnChartArea:false},ticks:{color:'#94A3B8'},title:{display:true,text:'Score /10',color:'#94A3B8',font:{size:10}}}
+}}});
+
+/* ─── BBT CHART ─── */
+const bc=document.getElementById('bbtChart').getContext('2d');
+const bG2=bc.createLinearGradient(0,0,0,190);bG2.addColorStop(0,'rgba(124,58,237,.2)');bG2.addColorStop(1,'rgba(124,58,237,.01)');
+new Chart(bc,{type:'line',plugins:[phaseBands],data:{labels,datasets:[{label:'BBT',data:D.map(r=>r.b),borderColor:'#7C3AED',backgroundColor:bG2,borderWidth:2.5,fill:true,tension:.4,
+  pointRadius:D.map(r=>r.d>=13&&r.d<=15?7:r.b>=36.7?4:2),
+  pointBackgroundColor:D.map(r=>r.d>=13&&r.d<=14?'#D97706':r.b>=36.7?'#7C3AED':'rgba(124,58,237,.5)'),
+  pointHoverRadius:8}]},
+options:{responsive:true,animation:{duration:1000},plugins:{legend:{display:false},tooltip:ttp},
+scales:{x:{grid:{color:'rgba(226,232,240,.7)'},ticks:{maxTicksLimit:14,color:'#94A3B8'}},
+y:{min:36.0,max:37.3,grid:{color:'rgba(226,232,240,.7)'},ticks:{callback:v=>v.toFixed(1)+'°',stepSize:.2,color:'#94A3B8'}}}}});
+
+/* ─── SYMPTOM CHART ─── */
+const sc=document.getElementById('symChart').getContext('2d');
+new Chart(sc,{type:'bar',plugins:[phaseBands],data:{labels,datasets:[
+  {label:'Pain',data:D.map(r=>r.p),backgroundColor:D.map(r=>r.p>=8?'rgba(225,29,72,.75)':'rgba(225,29,72,.35)'),borderRadius:3,borderSkipped:false},
+  {label:'Energy',data:D.map(r=>-r.e),backgroundColor:D.map(r=>r.e>=7?'rgba(5,150,105,.65)':'rgba(5,150,105,.3)'),borderRadius:3,borderSkipped:false}
+]},options:{responsive:true,animation:{duration:1000},plugins:{legend:{display:false},
+tooltip:{...ttp,callbacks:{title:i=>`Day ${i[0].label.replace('D','')}`,label:i=>i.datasetIndex===0?`Pain: ${i.raw}`:`Energy: ${Math.abs(i.raw)}`}}},
+scales:{x:{grid:{color:'rgba(226,232,240,.7)'},ticks:{maxTicksLimit:14,color:'#94A3B8'}},
+y:{min:-10,max:10,grid:{color:'rgba(226,232,240,.7)'},ticks:{callback:v=>Math.abs(v),color:'#94A3B8'}}}}});
+
+/* ─── CYCLE RING ─── */
+(()=>{
+  const cv=document.getElementById('ringCv'),ctx=cv.getContext('2d');
+  const cx=120,cy=120,R=88;
+  const phases=[{s:0,e:5,c:'#E11D48'},{s:5,e:13,c:'#D97706'},{s:13,e:15,c:'#2563EB'},{s:15,e:28,c:'#7C3AED'}];
+  let prog=0;
+  (function draw(){
+    ctx.clearRect(0,0,240,240);
+    // Track
+    ctx.beginPath();ctx.arc(cx,cy,R,0,Math.PI*2);ctx.strokeStyle='#E2E8F0';ctx.lineWidth=22;ctx.stroke();
+    // Phase arcs
+    phases.forEach(ph=>{
+      const sa=(ph.s/28)*Math.PI*2-Math.PI/2,ea=(ph.e/28)*Math.PI*2-Math.PI/2;
+      ctx.beginPath();ctx.arc(cx,cy,R,sa,sa+(ea-sa)*prog);
+      ctx.strokeStyle=ph.c;ctx.lineWidth=20;ctx.lineCap='butt';
+      ctx.shadowBlur=8;ctx.shadowColor=ph.c+'44';
+      ctx.stroke();ctx.shadowBlur=0;
+    });
+    // OV marker
+    if(prog>=.46){
+      const ang=(13/28)*Math.PI*2-Math.PI/2;
+      const dx=cx+R*Math.cos(ang),dy=cy+R*Math.sin(ang);
+      ctx.beginPath();ctx.arc(dx,dy,5,0,Math.PI*2);
+      ctx.fillStyle='#D97706';ctx.shadowBlur=10;ctx.shadowColor='#D97706';
+      ctx.fill();ctx.shadowBlur=0;
+    }
+    // Center
+    ctx.beginPath();ctx.arc(cx,cy,58,0,Math.PI*2);ctx.fillStyle='#FFFFFF';ctx.fill();
+    ctx.beginPath();ctx.arc(cx,cy,58,0,Math.PI*2);ctx.strokeStyle='#E2E8F0';ctx.lineWidth=1;ctx.stroke();
+    ctx.font="600 22px 'Lora',serif";ctx.fillStyle='#1E293B';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('28',cx,cy-8);
+    ctx.font="10px 'JetBrains Mono',monospace";ctx.fillStyle='#94A3B8';ctx.fillText('DAYS',cx,cx+8); // slight typo fix
+    ctx.fillText('CYCLE',cx,cy+22);
+    if(prog<1){prog=Math.min(prog+.022,1);requestAnimationFrame(draw);}
+  })();
+})();
+
+/* ─── PHASE AVERAGES ─── */
+const phData=[{n:'Menstrual',s:1,e:5,c:'#E11D48'},{n:'Follicular',s:6,e:13,c:'#D97706'},{n:'Ovulatory',s:13,e:15,c:'#2563EB'},{n:'Luteal',s:15,e:28,c:'#7C3AED'}];
+function avg(k,s,e){const sl=D.filter(r=>r.d>=s&&r.d<=e);return(sl.reduce((a,r)=>a+r[k],0)/sl.length).toFixed(1);}
+['painAvg','engAvg'].forEach((id,ki)=>{
+  const key=ki===0?'p':'e';
+  const el=document.getElementById(id);
+  phData.forEach(ph=>{
+    const val=parseFloat(avg(key,ph.s,ph.e));const pct=(val/10*100).toFixed(1);
+    el.innerHTML+=`<div class="avg-row"><div class="avg-lbl">${ph.n}</div><div class="avg-track"><div class="avg-fill" style="background:${ph.c}" data-w="${pct}"></div></div><div class="avg-val" style="color:${ph.c}">${val}</div></div>`;
+  });
+});
+setTimeout(()=>{document.querySelectorAll('.avg-fill').forEach(el=>{el.style.width=el.dataset.w+'%';});},350);
+
+/* ─── TABLE ─── */
+const tbody=document.getElementById('tbl');
+D.forEach(row=>{
+  const ph=phOf(row.d);
+  const bl=row.bl==='None'?`<span class="b-no">—</span>`:`<span class="bch ${row.bl==='Heavy'?'b-hv':row.bl==='Medium'?'b-me':'b-li'}">${row.bl}</span>`;
+  const lh=row.lh==='—'?`<span class="lh-na">—</span>`:`<span class="bch ${row.lh==='Peak'?'lh-pk':row.lh==='High'?'lh-hi':'lh-lo'}">${row.lh}</span>`;
+  const bc2=row.b>=36.7?'color:#7C3AED;font-weight:600':'color:#475569';
+  const pc=row.p>=8?'color:#E11D48':row.p>=6?'color:#D97706':'color:#64748B';
+  const ec=row.e>=7?'color:#059669':row.e>=5?'color:#2563EB':'color:#E11D48';
+  tbody.innerHTML+=`<tr><td class="td-day">${String(row.d).padStart(2,'0')}</td>
+    <td><span class="pph" style="background:${ph.bg};color:${ph.c}">${ph.n}</span></td>
+    <td style="${bc2};font-family:'JetBrains Mono',monospace;font-size:12px;">${row.b.toFixed(1)}°</td>
+    <td style="${pc}"><div class="bar-mini"><div class="bmt"><div class="bmf" style="width:${row.p*10}%;background:#E11D48;opacity:.7;"></div></div>${row.p}</div></td>
+    <td>${bl}</td><td>${lh}</td>
+    <td style="${ec}"><div class="bar-mini"><div class="bmt"><div class="bmf" style="width:${row.e*10}%;background:#059669;opacity:.7;"></div></div>${row.e}</div></td>
+    <td class="td-note">${noteOf(row)}</td></tr>`;
+});
+document.querySelectorAll('#tbl tr').forEach(tr=>{
+  tr.addEventListener('click',()=>{document.querySelectorAll('#tbl tr.sel').forEach(r=>r.classList.remove('sel'));tr.classList.toggle('sel');});
+});
+</script>
+</body>
+</html>
